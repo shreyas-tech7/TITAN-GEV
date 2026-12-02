@@ -1,0 +1,21 @@
+# gitleaks configuration for TITAN-GEV.
+#
+# It extends the default rules. The allowlist matches exact fake values only, so a real key in the
+# same file still fails the scan. Do not add a "paths" key, because gitleaks then skips the whole
+# file. Do not allowlist a real key. Rotate a real key instead.
+#
+# One [allowlist] table only. gitleaks 8.30 refuses a config that has both [allowlist] and
+# [[allowlists]], and gitleaks older than 8.25 reads only [allowlist].
+
+title = "TITAN-GEV gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fake values in tests: the Cesium token in test/paths-config.test.mjs and the old gev1 test phrase in test/token.test.mjs history"
+regexTarget = "secret"
+regexes = [
+  '''^eyJhbGciOiJIUzI1NiJ9\.abcdefghijklmnop\.qrstuv$''',
+  '''^a-long-enough-test-secret-for-the-gev-gate-0000$''', # the gev1 shared secret phrase of the old token tests (removed from HEAD)
+]
