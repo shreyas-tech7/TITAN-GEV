@@ -1,6 +1,7 @@
 name: Build and sync
 
-# Three jobs. "build" checks the wrapper tests, the pinned upstream (npm ci and npm run doctor),
+# Four jobs. "checks" verifies the required files, blocks tracked env files and scans the git history
+# with gitleaks. "build" checks the wrapper tests, the pinned upstream (npm ci and npm run doctor),
 # a production build of the app, and an end to end gate test against that build. "docker" builds the
 # image that Render and Hugging Face build, runs it under a 512 MB limit, and probes it. "sync" pushes
 # main to a Hugging Face Space when the HF_TOKEN repository secret exists. Render deploys on its own
@@ -17,6 +18,52 @@ permissions:
   contents: read
 
 jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: "8.30.1"
+      # SHA-256 of gitleaks_8.30.1_linux_x64.tar.gz from the official release checksums file.
+      GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the required files
+        run: |
+          set -euo pipefail
+          missing=0
+          for f in AGENTS.md CLAUDE.md README.md .env.example .gitignore; do
+            if [ ! -f "$f" ]; then echo "::error::Missing required file $f"; missing=1; fi
+          done
+          exit "$missing"
+
+      - name: Fail if a real env file is tracked
+        run: |
+          set -euo pipefail
+          tracked="$(git ls-files | grep -E '(^|/)\.env($|\.)' | grep -vE '(^|/)\.env\.example$' || true)"
+          if [ -n "$tracked" ]; then
+            echo "::error::These env files are tracked. Remove them from git and rotate any key they held."
+            echo "$tracked"
+            exit 1
+          fi
+          echo "No tracked env files."
+
+      - name: Install gitleaks (checksum verified)
+        run: |
+          set -euo pipefail
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          mkdir -p "$RUNNER_TEMP/gitleaks"
+          curl -fsSL -o "$RUNNER_TEMP/$archive" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archive}"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/$archive" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/gitleaks" gitleaks
+          echo "$RUNNER_TEMP/gitleaks" >> "$GITHUB_PATH"
+
+      - name: Scan the git history for secrets
+        run: gitleaks git . --config .gitleaks.toml --redact --no-banner
+
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -26,6 +73,9 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: "24"
+
+      - name: Syntax check (lint)
+        run: npm run lint
 
       - name: Wrapper tests
         run: npm test
@@ -89,7 +139,7 @@ jobs:
 
   sync:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [build, docker]
+    needs: [checks, build, docker]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
