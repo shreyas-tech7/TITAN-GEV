@@ -19,6 +19,10 @@ the app's own HUD.
 This repository holds no upstream code. It holds a Dockerfile, a small gateway server, tests, and CI.
 The Docker build fetches one pinned upstream commit and builds it unchanged.
 
+**Status.** Maintained. Live on Render at https://titan-gev.onrender.com. The last deploy was on 2026-10-02.
+Agents read [AGENTS.md](AGENTS.md) and [SCOPE.md](SCOPE.md) first. Operations are in [RUNBOOK.md](RUNBOOK.md).
+`.env.example` lists every env var name.
+
 > **Attribution.** God's Eye View is by Bilawal Sidhu and uses the MIT license.
 > See [NOTICE.md](NOTICE.md) for the license text and the third party data terms.
 > This deployment is for personal, non-commercial use.
@@ -201,8 +205,11 @@ Two limits apply:
 ## Test it
 
 ```bash
+npm run lint
 npm test
 ```
+
+`npm run lint` checks the syntax of every script. CI also checks the required files, blocks tracked env files, and scans the git history with gitleaks.
 
 The unit tests cover the token format, the path rules, the config, the rate limiter, and the gateway over
 real HTTP with a fake clock. The smoke test runs the real gateway in front of the real built app.
@@ -214,6 +221,23 @@ npm run smoke
 ```
 
 The smoke test stops everything it starts.
+
+## Folder map
+
+| Path | What |
+| --- | --- |
+| `server` | The gateway |
+| `test` | Unit tests and token vectors |
+| `scripts` | Upstream fetch, smoke test, live checks, Space sync |
+| `docs` | Hosting comparison |
+| `evals` | Gateway behaviour cases tied to tests |
+| `.devcontainer` | Codespaces fallback |
+
+## Known issues
+
+- Rate limits live in memory, so a restart resets them.
+- One unit test run in eleven failed once on a busy machine during the December 2026 cleanup and did not fail again. Watch for timing flakes in `test/gateway.test.mjs`.
+- `engines` asks for Node.js 24. The unit tests also pass on Node.js 22.
 
 ## License
 

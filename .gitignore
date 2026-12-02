@@ -4,3 +4,9 @@ node_modules/
 .env
 .env.*
 !.env.example
+settings.local.json
+*.pem
+*.key
+dist/
+__pycache__/
+.venv/
