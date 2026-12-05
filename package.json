@@ -10,6 +10,7 @@
   },
   "scripts": {
     "test": "node --test test/*.test.mjs",
+    "lint": "for f in server/*.mjs scripts/*.mjs test/*.mjs; do node --check \"$f\" || exit 1; done",
     "upstream:fetch": "bash scripts/fetch-upstream.sh .upstream",
     "upstream:build": "cd .upstream && PUPPETEER_SKIP_DOWNLOAD=1 npm ci --no-audit --no-fund && CESIUM_ION_TOKEN=__GEV_CESIUM_ION_TOKEN__ npx vite build",
     "start": "GEV_APP_DIR=.upstream node server/index.mjs",
