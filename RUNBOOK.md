@@ -34,7 +34,7 @@ First setup: Render, New, Blueprint, pick this repo, apply `render.yaml`, paste 
 
 ## Check health
 
-- `curl https://titan-gev.onrender.com/healthz` returns `{"ok":true,"service":"titan-gev","status":"ready"}`.
+- `curl https://titan-gev.onrender.com/healthz` returns `{"ok":true,"service":"titan-gev","status":"ready"}` (checked 2026-12-27; the root returned 401 as expected without a session).
 - A free service sleeps after 15 idle minutes. The first request can take about a minute.
 - Full live check: run the **GEV live check** workflow in TITAN-Runner, or `GEV_TOKEN=<fresh token> npm run verify:live -- https://titan-gev.onrender.com`.
 
