@@ -28,7 +28,7 @@ The TITAN dashboard embeds it as a tab.
 
 ## Current state (2026-12-27)
 
-- 59 of 59 unit tests pass and `npm run lint` exits 0 on Node.js 24.22.1.
+- 59 of 59 unit tests pass and `npm run lint` exits 0 on Node.js 24.22.1. The random `standard alphabet` signature flake in `test/token.test.mjs` is fixed (the test now picks a signature that differs under standard base64).
 - The pinned upstream commit `e7707d9a0f34d9fbffc300023c319f95caa5be30` fetched and built, and `npm run smoke` passed (22 PASS lines) on 2026-12-27.
 - The latest CI run on `main` (commit `b1bc163`, 2026-12-05) succeeded.
 - On 2026-12-27 `https://titan-gev.onrender.com/` returned 401 and `/healthz` returned 200 with status `ready`. The last deploy recorded in this repo is 2026-10-02; Render was not checked for a newer date.
