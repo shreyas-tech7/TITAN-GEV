@@ -59,15 +59,40 @@ npm run smoke
 - `npm run smoke` starts the real gateway in front of the built app with a throwaway Ed25519 key pair,
   prints 22 `PASS` lines, and ends with `All smoke checks passed.` It needs no key and no token.
 
-To serve the gated host locally on port 7860 after the build:
+To serve the gated host locally on port 7860 after the build, you can use a throwaway local key pair
+instead of the TITAN Worker's key. Mint it and save the private half outside the repo:
 
 ```sh
-GEV_VERIFY_KEY=<public x value from the TITAN Worker's GET /gev/jwks> npm start
+node --input-type=module -e '
+import { generateKeyPairSync } from "node:crypto";
+import { writeFileSync } from "node:fs";
+const k = generateKeyPairSync("ed25519");
+writeFileSync("/tmp/gev-local-key.pem", k.privateKey.export({ type: "pkcs8", format: "pem" }));
+console.log(k.publicKey.export({ format: "jwk" }).x);
+'
+```
+
+Copy the printed 43 character value into `GEV_VERIFY_KEY` and start the host:
+
+```sh
+GEV_VERIFY_KEY=<printed x value> npm start
 ```
 
 Then `curl http://127.0.0.1:7860/healthz` returns `{"ok":true,"service":"titan-gev","status":"ready"}`.
-Requests without a valid access token return 401. The smoke test covers the token, cookie, and route
-checks without a real key.
+Without a token, `/` returns 401. Mint a one-use token with the local key:
+
+```sh
+node --input-type=module -e '
+import { createPrivateKey } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { signAccessToken } from "./server/token.mjs";
+console.log(signAccessToken(createPrivateKey(readFileSync("/tmp/gev-local-key.pem")), {}));
+'
+```
+
+Open `http://127.0.0.1:7860/?gev_token=<token>`. On the real host, replace the local key with the
+public `x` value from the TITAN Worker's `GET /gev/jwks`. The smoke test covers the token, cookie, and
+route checks without a real key.
 
 **Not built yet:** there is no scheduled live check run; the live check workflow lives in
 TITAN-Runner. Rate limits live in memory only, so a restart resets them. There is no full linter
@@ -283,6 +308,7 @@ The smoke test stops everything it starts.
 
 - Rate limits live in memory, so a restart resets them.
 - A timing failure in `test/gateway.test.mjs` was reported once during the December 2026 cleanup and did not reproduce in this pass (59 of 59 passed on 2026-12-27). Watch for timing flakes there.
+- The `standard alphabet` signature case in `test/token.test.mjs` could fail when a random signature contained no `-` or `_`. Fixed on 2026-12-27: the test now signs until the standard base64 spelling differs from the base64url text.
 - `engines` asks for Node.js 24. Earlier notes say the unit tests pass on Node.js 22; that was not re-checked on 2026-12-27.
 
 ## License
