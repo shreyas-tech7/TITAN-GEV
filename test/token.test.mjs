@@ -89,10 +89,19 @@ test('rejects any prefix other than gev2, including the old shared secret format
 
 test('rejects a signature that is not exactly 64 decoded bytes or not strict base64url', () => {
   const keys = makeKeys();
-  const token = signAccessToken(keys.privateKey, { nowMs: NOW });
+  // A random signature can avoid both '-' and '_', and then its standard base64 spelling
+  // equals the base64url text. Sign until the two spellings differ so the case is real.
+  let token;
+  let sigText;
+  let sigBytes;
+  let standardAlphabet;
+  do {
+    token = signAccessToken(keys.privateKey, { nowMs: NOW });
+    sigText = token.split('.')[4];
+    sigBytes = Buffer.from(sigText, 'base64url');
+    standardAlphabet = sigBytes.toString('base64').replace(/=+$/, '').replace(/-/g, '+').replace(/_/g, '/');
+  } while (standardAlphabet === sigText);
   const parts = token.split('.');
-  const sigText = parts[4];
-  const sigBytes = Buffer.from(sigText, 'base64url');
   assert.equal(sigBytes.length, 64);
   const withSig = (value) => [...parts.slice(0, 4), value].join('.');
 
@@ -101,7 +110,7 @@ test('rejects a signature that is not exactly 64 decoded bytes or not strict bas
     'too long (65 bytes)': Buffer.concat([sigBytes, Buffer.from([1])]).toString('base64url'),
     empty: '',
     padded: `${sigText}==`,
-    'standard alphabet': sigBytes.toString('base64').replace(/=+$/, '').replace(/-/g, '+').replace(/_/g, '/'),
+    'standard alphabet': standardAlphabet,
     whitespace: `${sigText.slice(0, 10)} ${sigText.slice(10)}`,
     'not base64 at all': '!'.repeat(86),
   };

@@ -27,14 +27,14 @@ Put rules that are only for this project below this line. The installer keeps th
 - This repo holds no upstream code. The Docker build fetches the commit in `UPSTREAM_COMMIT` and builds it unchanged.
 - The gateway is the only listener the internet reaches. Never weaken a gate check to make a test pass.
 - Never log a query string, a cookie or a secret.
-- Use Node.js 24. The tests also pass on Node.js 22.
+- Use Node.js 24. Earlier notes say the tests also pass on Node.js 22; not re-checked on 2026-12-27.
 
 ### Commands
 
 | Task | Command |
 | --- | --- |
 | Unit tests (no install needed) | `npm test` |
-| Lint | No linter is set up. `node --check server/*.mjs scripts/*.mjs` checks syntax. |
+| Lint | `npm run lint` (`node --check` on server, scripts and test files) |
 | Fetch the pinned upstream | `npm run upstream:fetch` |
 | Build the upstream app | `npm run upstream:build` |
 | Gate smoke test (after the build) | `npm run smoke` |

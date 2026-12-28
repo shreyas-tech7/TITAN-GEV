@@ -14,18 +14,89 @@ short_description: Gated God's Eye View globe for the TITAN dashboard
 TITAN-GEV hosts the open source [God's Eye View](https://github.com/bilawalsidhu/gods-eye-view) globe
 at a public URL and gates it, so the TITAN dashboard can embed it as a tab. The globe shows live
 flights, military flights, earthquakes, satellites, street traffic, and CCTV in a full 3D Earth with
-the app's own HUD.
+the app's own HUD. It is for the TITAN dashboard owner, and for anyone who wants to run the same
+gated host locally.
 
 This repository holds no upstream code. It holds a Dockerfile, a small gateway server, tests, and CI.
 The Docker build fetches one pinned upstream commit and builds it unchanged.
 
-**Status.** Maintained. Live on Render at https://titan-gev.onrender.com. The last deploy was on 2026-10-02.
-Agents read [AGENTS.md](AGENTS.md) and [SCOPE.md](SCOPE.md) first. Operations are in [RUNBOOK.md](RUNBOOK.md).
-`.env.example` lists every env var name.
+**Status (2026-12-27).** Maintained. Live on Render at https://titan-gev.onrender.com. On 2026-12-27
+the root returned HTTP 401 (the gate rejects a request without a session) and `/healthz` returned HTTP
+200 with `{"ok":true,"service":"titan-gev","status":"ready"}`. The latest CI run on `main` (commit
+`b1bc163`, 2026-12-05) succeeded. The last deploy recorded in [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md)
+is 2026-10-02; Render was not checked for a newer date. Agents read [AGENTS.md](AGENTS.md) and
+[SCOPE.md](SCOPE.md) first. Operations are in [RUNBOOK.md](RUNBOOK.md). Choices are in
+[DECISIONS.md](DECISIONS.md). `.env.example` lists every env var name.
 
 > **Attribution.** God's Eye View is by Bilawal Sidhu and uses the MIT license.
 > See [NOTICE.md](NOTICE.md) for the license text and the third party data terms.
 > This deployment is for personal, non-commercial use.
+
+## Prerequisites
+
+- Node.js 24. `package.json` asks for `>=24.14.0 <25 || >=26 <27`.
+- Git, bash, and network access for the upstream fetch and its `npm ci` inside `.upstream`.
+- No `npm install` in this repository: it has no runtime dependencies and no lockfile.
+- Env names come from `.env.example`. `GEV_VERIFY_KEY` is required to start the gate; the other names
+  are optional. Real values stay in the host secret store, never in git.
+
+## Quick Start
+
+From a fresh clone on Node.js 24:
+
+```sh
+npm run lint
+npm test
+npm run upstream:fetch
+npm run upstream:build
+npm run smoke
+```
+
+- `npm run lint` exits 0 and prints nothing after the npm header.
+- `npm test` prints `tests 59`, `pass 59`, `fail 0`, `skipped 0` (checked 2026-12-27 on Node.js 24.22.1).
+- `npm run upstream:fetch` prints `Fetched upstream e7707d9a0f34d9fbffc300023c319f95caa5be30 into .upstream`.
+- `npm run upstream:build` builds the Vite app (about 15 seconds here).
+- `npm run smoke` starts the real gateway in front of the built app with a throwaway Ed25519 key pair,
+  prints 22 `PASS` lines, and ends with `All smoke checks passed.` It needs no key and no token.
+
+To serve the gated host locally on port 7860 after the build, you can use a throwaway local key pair
+instead of the TITAN Worker's key. Mint it and save the private half outside the repo:
+
+```sh
+node --input-type=module -e '
+import { generateKeyPairSync } from "node:crypto";
+import { writeFileSync } from "node:fs";
+const k = generateKeyPairSync("ed25519");
+writeFileSync("/tmp/gev-local-key.pem", k.privateKey.export({ type: "pkcs8", format: "pem" }));
+console.log(k.publicKey.export({ format: "jwk" }).x);
+'
+```
+
+Copy the printed 43 character value into `GEV_VERIFY_KEY` and start the host:
+
+```sh
+GEV_VERIFY_KEY=<printed x value> npm start
+```
+
+Then `curl http://127.0.0.1:7860/healthz` returns `{"ok":true,"service":"titan-gev","status":"ready"}`.
+Without a token, `/` returns 401. Mint a one-use token with the local key:
+
+```sh
+node --input-type=module -e '
+import { createPrivateKey } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { signAccessToken } from "./server/token.mjs";
+console.log(signAccessToken(createPrivateKey(readFileSync("/tmp/gev-local-key.pem")), {}));
+'
+```
+
+Open `http://127.0.0.1:7860/?gev_token=<token>`. On the real host, replace the local key with the
+public `x` value from the TITAN Worker's `GET /gev/jwks`. The smoke test covers the token, cookie, and
+route checks without a real key.
+
+**Not built yet:** there is no scheduled live check run; the live check workflow lives in
+TITAN-Runner. Rate limits live in memory only, so a restart resets them. There is no full linter
+beyond the `node --check` syntax check.
 
 ## How it fits together
 
@@ -54,8 +125,8 @@ loopback only.
 cannot serve this app for $0. [docs/HOSTING.md](docs/HOSTING.md) compares the free options with sources
 and explains the choice.
 
-The image fits Render's 512 MB limit. A test under `--memory 512m` and `--cpus 0.1` with 19 live layers on
-peaked at 205 MiB and was never killed.
+Render's free plan gives 512 MB and 0.1 CPU. A test on 2026-10-01 under `--memory 512m` and `--cpus 0.1`
+with 19 live layers on peaked at 205 MiB and was never killed.
 
 ## Security model
 
@@ -236,8 +307,9 @@ The smoke test stops everything it starts.
 ## Known issues
 
 - Rate limits live in memory, so a restart resets them.
-- One unit test run in eleven failed once on a busy machine during the December 2026 cleanup and did not fail again. Watch for timing flakes in `test/gateway.test.mjs`.
-- `engines` asks for Node.js 24. The unit tests also pass on Node.js 22.
+- A timing failure in `test/gateway.test.mjs` was reported once during the December 2026 cleanup and did not reproduce in this pass (59 of 59 passed on 2026-12-27). Watch for timing flakes there.
+- The `standard alphabet` signature case in `test/token.test.mjs` could fail when a random signature contained no `-` or `_`. Fixed on 2026-12-27: the test now signs until the standard base64 spelling differs from the base64url text.
+- `engines` asks for Node.js 24. Earlier notes say the unit tests pass on Node.js 22; that was not re-checked on 2026-12-27.
 
 ## License
 
